@@ -10,9 +10,9 @@ from PIL import Image, ImageDraw, ImageFont
 # ------------------------------------------------------------------
 # STORE DETAILS - change these to your shop's details
 # ------------------------------------------------------------------
-STORE_NAME = "Sri Lakshmi Kirana Store"
-STORE_ADDRESS = "Main Road, Hyderabad, Telangana - 500001"
-STORE_PHONE = "9876543210"
+STORE_NAME = "Ganesh Kirana Genaral Store"
+STORE_ADDRESS = "Devarakonda, Telangana - 508248"
+STORE_PHONE = "9010098152"
 STORE_GSTIN = ""  # optional, leave empty if not registered
 FOOTER_NOTE = "Thank you! Visit again."
 
