@@ -1,23 +1,18 @@
+import io
 import re
 import sqlite3
-import subprocess
-import sys
 from datetime import datetime
 from urllib.parse import quote
 
 import streamlit as st
+from PIL import Image, ImageDraw, ImageFont
 
-try:
-    from fpdf import FPDF
-except ModuleNotFoundError:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "fpdf2"])
-    from fpdf import FPDF
 # ------------------------------------------------------------------
 # STORE DETAILS - change these to your shop's details
 # ------------------------------------------------------------------
-STORE_NAME = "Ganesh kirana Genaral Store"
-STORE_ADDRESS = "Devarakonda, Telangana - 508248"
-STORE_PHONE = "9010098152"
+STORE_NAME = "Sri Lakshmi Kirana Store"
+STORE_ADDRESS = "Main Road, Hyderabad, Telangana - 500001"
+STORE_PHONE = "9876543210"
 STORE_GSTIN = ""  # optional, leave empty if not registered
 FOOTER_NOTE = "Thank you! Visit again."
 
@@ -28,6 +23,26 @@ CATEGORIES = [
 ]
 
 st.set_page_config(page_title=STORE_NAME, page_icon="🛒")
+
+# Optional login: active only if APP_PASSWORD is set in Streamlit Secrets
+try:
+    _APP_PASSWORD = st.secrets["APP_PASSWORD"]
+except Exception:
+    _APP_PASSWORD = None
+
+if _APP_PASSWORD:
+    if "auth" not in st.session_state:
+        st.session_state.auth = False
+    if not st.session_state.auth:
+        st.title(f"🔒 {STORE_NAME}")
+        pw = st.text_input("Enter password", type="password")
+        if st.button("Login"):
+            if pw == _APP_PASSWORD:
+                st.session_state.auth = True
+                st.rerun()
+            else:
+                st.error("Wrong password")
+        st.stop()
 
 # ------------------------------------------------------------------
 # DATABASE
@@ -92,62 +107,72 @@ def whatsapp_text(bill_id, dt, cname, items, total, pay):
 
 
 def make_pdf(bill_id, dt, cname, mobile, items, total, pay) -> bytes:
-    pdf = FPDF(format="A5")
-    pdf.set_auto_page_break(True, 15)
-    pdf.add_page()
-    nl = {"new_x": "LMARGIN", "new_y": "NEXT"}
+    """Draws the bill as an image with Pillow and saves it as a PDF."""
+    W, row_h = 800, 40
+    H = 540 + row_h * len(items) + (30 if STORE_GSTIN else 0)
+    img = Image.new("RGB", (W, H), "white")
+    d = ImageDraw.Draw(img)
+    f_title = ImageFont.load_default(size=40)
+    f_b = ImageFont.load_default(size=24)
+    f = ImageFont.load_default(size=22)
+    f_s = ImageFont.load_default(size=20)
+
+    def centered(text, y, font):
+        w = d.textlength(text, font=font)
+        d.text(((W - w) / 2, y), text, font=font, fill="black")
+
+    def right(text, x, y, font):
+        w = d.textlength(text, font=font)
+        d.text((x - w, y), text, font=font, fill="black")
 
     # Header
-    pdf.set_font("Helvetica", "B", 18)
-    pdf.cell(0, 9, STORE_NAME, align="C", **nl)
-    pdf.set_font("Helvetica", "", 9)
-    pdf.cell(0, 5, STORE_ADDRESS, align="C", **nl)
-    pdf.cell(0, 5, f"Phone: {STORE_PHONE}", align="C", **nl)
+    y = 30
+    centered(STORE_NAME, y, f_title); y += 60
+    centered(STORE_ADDRESS, y, f_s); y += 30
+    centered(f"Phone: {STORE_PHONE}", y, f_s); y += 30
     if STORE_GSTIN:
-        pdf.cell(0, 5, f"GSTIN: {STORE_GSTIN}", align="C", **nl)
-    pdf.ln(2)
-    pdf.line(10, pdf.get_y(), 138, pdf.get_y())
-    pdf.ln(3)
+        centered(f"GSTIN: {STORE_GSTIN}", y, f_s); y += 30
+    y += 10
+    d.line([(40, y), (W - 40, y)], fill="black", width=2)
+    y += 20
 
     # Bill info
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(64, 6, f"Bill No: {bill_id}")
-    pdf.cell(64, 6, f"Date: {dt}", align="R", **nl)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(64, 6, f"Customer: {cname}")
-    pdf.cell(64, 6, f"Mobile: {mobile}", align="R", **nl)
-    pdf.ln(2)
+    d.text((40, y), f"Bill No: {bill_id}", font=f_b, fill="black")
+    right(f"Date: {dt}", W - 40, y, f); y += 36
+    d.text((40, y), f"Customer: {cname}", font=f, fill="black")
+    right(f"Mobile: {mobile}", W - 40, y, f); y += 50
 
     # Table header
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.set_fill_color(230, 230, 230)
-    for w, t, a in [(10, "#", "C"), (58, "Item", "L"), (15, "Qty", "C"),
-                    (20, "Rate", "R"), (25, "Amount", "R")]:
-        pdf.cell(w, 7, t, border=1, align=a, fill=True)
-    pdf.ln()
+    d.rectangle([40, y, W - 40, y + row_h], fill=(230, 230, 230), outline="black")
+    d.text((50, y + 8), "#", font=f_b, fill="black")
+    d.text((90, y + 8), "Item", font=f_b, fill="black")
+    right("Qty", 500, y + 8, f_b)
+    right("Rate", 640, y + 8, f_b)
+    right("Amount", W - 50, y + 8, f_b)
+    y += row_h
 
     # Table rows
-    pdf.set_font("Helvetica", "", 10)
     for i, (name, qty, rate) in enumerate(items, 1):
-        pdf.cell(10, 7, str(i), border=1, align="C")
-        pdf.cell(58, 7, name[:30], border=1)
-        pdf.cell(15, 7, str(qty), border=1, align="C")
-        pdf.cell(20, 7, f"{rate:.2f}", border=1, align="R")
-        pdf.cell(25, 7, f"{qty * rate:.2f}", border=1, align="R")
-        pdf.ln()
+        d.rectangle([40, y, W - 40, y + row_h], outline="black")
+        d.text((50, y + 8), str(i), font=f, fill="black")
+        d.text((90, y + 8), name[:26], font=f, fill="black")
+        right(str(qty), 500, y + 8, f)
+        right(f"{rate:.2f}", 640, y + 8, f)
+        right(f"{qty * rate:.2f}", W - 50, y + 8, f)
+        y += row_h
 
     # Total
-    pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(103, 8, "TOTAL (Rs.)", border=1, align="R")
-    pdf.cell(25, 8, f"{total:.2f}", border=1, align="R", **nl)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(0, 7, f"Payment Mode: {pay}", **nl)
+    d.rectangle([40, y, W - 40, y + 46], outline="black", width=2)
+    d.text((50, y + 10), "TOTAL (Rs.)", font=f_b, fill="black")
+    right(f"{total:.2f}", W - 50, y + 10, f_b)
+    y += 66
+    d.text((40, y), f"Payment Mode: {pay}", font=f, fill="black")
+    y += 70
+    centered(FOOTER_NOTE, y, f_b)
 
-    # Footer
-    pdf.ln(6)
-    pdf.set_font("Helvetica", "I", 10)
-    pdf.cell(0, 6, FOOTER_NOTE, align="C", **nl)
-    return bytes(pdf.output())
+    buf = io.BytesIO()
+    img.save(buf, format="PDF", resolution=120.0)
+    return buf.getvalue()
 
 
 # ------------------------------------------------------------------
