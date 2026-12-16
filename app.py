@@ -10,9 +10,9 @@ from PIL import Image, ImageDraw, ImageFont
 # ------------------------------------------------------------------
 # STORE DETAILS - change these to your shop's details
 # ------------------------------------------------------------------
-STORE_NAME = "Ganesh Kirana Genaral Store"
-STORE_ADDRESS = "Devarakonda, Telangana - 508248"
-STORE_PHONE = "9010098152"
+STORE_NAME = "Sri Lakshmi Kirana Store"
+STORE_ADDRESS = "Main Road, Hyderabad, Telangana - 500001"
+STORE_PHONE = "9876543210"
 STORE_GSTIN = ""  # optional, leave empty if not registered
 FOOTER_NOTE = "Thank you! Visit again."
 
@@ -211,6 +211,30 @@ with tab_products:
                       (pn_clean.title(), cat, float(pr), int(stk)))
             conn.commit()
             st.success(f"Saved: {pn_clean.title()}")
+
+    st.subheader("Restock / Update Existing Product")
+    all_products = c.execute(
+        "SELECT product_id, name, price, stock FROM products ORDER BY name").fetchall()
+    if all_products:
+        info = {p[0]: p for p in all_products}
+        sel_id = st.selectbox(
+            "Select product", list(info.keys()), key="upd_sel",
+            format_func=lambda i: f"{info[i][1]} (price ₹{info[i][2]:.2f}, stock {info[i][3]})",
+        )
+        _, sel_name, sel_price, sel_stock = info[sel_id]
+        # keys include the current stock/price so the boxes reset after an update
+        add_stock = st.number_input("Add stock (units received)", min_value=0, value=0,
+                                    step=1, key=f"addstk_{sel_id}_{sel_stock}")
+        new_price = st.number_input("Price (₹)", min_value=0.5, value=float(sel_price),
+                                    step=0.5, key=f"newpr_{sel_id}_{sel_price}")
+        if st.button("Update product"):
+            c.execute("UPDATE products SET stock = stock + ?, price = ? WHERE product_id=?",
+                      (int(add_stock), float(new_price), sel_id))
+            conn.commit()
+            st.success(f"Updated {sel_name}: stock {sel_stock} → {sel_stock + int(add_stock)}, "
+                       f"price ₹{float(new_price):.2f}")
+    else:
+        st.caption("Add a product first to use this section.")
 
     st.subheader("Current Products")
     rows = c.execute("SELECT name, category, price, stock FROM products ORDER BY name").fetchall()
