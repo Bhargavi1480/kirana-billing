@@ -1,10 +1,15 @@
 import re
 import sqlite3
+import subprocess
+import sys
 from datetime import datetime
 from urllib.parse import quote
 
 import streamlit as st
-import subprocess, sys
+
+try:
+    from fpdf import FPDF
+except ModuleNotFoundError:
     subprocess.check_call([sys.executable, "-m", "pip", "install", "fpdf2"])
     from fpdf import FPDF
 # ------------------------------------------------------------------
