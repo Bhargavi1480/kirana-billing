@@ -4,8 +4,9 @@ from datetime import datetime
 from urllib.parse import quote
 
 import streamlit as st
-from fpdf import FPDF
-
+import subprocess, sys
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "fpdf2"])
+    from fpdf import FPDF
 # ------------------------------------------------------------------
 # STORE DETAILS - change these to your shop's details
 # ------------------------------------------------------------------
